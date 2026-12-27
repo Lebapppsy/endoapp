@@ -1,0 +1,35 @@
+bank: 1078 concepts (1066 sub-topics), 1066 sheets, 6001 questions (4907 single, 1094 kprim), 227 pictures in 3 file(s)
+  Thyroid: 110 sheets, 608 questions
+  Adrenal and endocrine hypertension: 56 sheets, 310 questions
+  Pituitary, hypothalamus and water balance: 86 sheets, 420 questions
+  Diabetes mellitus and hypoglycemia: 214 sheets, 1075 questions
+  Lipids and lipoproteins: 130 sheets, 939 questions
+  Obesity and energy balance: 94 sheets, 646 questions
+  Calcium, bone and mineral metabolism: 101 sheets, 836 questions
+  Female reproductive endocrinology: 57 sheets, 399 questions
+  Male reproductive endocrinology: 73 sheets, 361 questions
+  Growth, puberty and sex development: 59 sheets, 190 questions
+  Neuroendocrine tumors and hereditary tumor syndromes: 38 sheets, 94 questions
+  Systemic, environmental and tropical endocrinology: 48 sheets, 123 questions
+  qbank-endo.json: 14.09 MB
+  qbank-endo-images-1.json: 13.45 MB
+  qbank-endo-images-2.json: 13.34 MB
+  qbank-endo-images-3.json: 9.30 MB
+note: question endo-087-01: possible double negative in stem
+note: question endo-093-01: possible double negative in stem
+note: question endo-183-15: possible double negative in stem
+note: question endo-193-24: possible double negative in stem
+RESULT: all checks passed
+
+Independent second check
+qbank-endo-images-1.json qbank-images 1 endo-articles 1 3 101
+qbank-endo-images-2.json qbank-images 1 endo-articles 2 3 100
+qbank-endo-images-3.json qbank-images 1 endo-articles 3 3 26
+odd characters {} | other non-ascii °µÁáéëíñöøüμ
+{'format': 'qbank', 'format_version': 3, 'bank_id': 'endo-articles', 'bank_rev': 2, 'title': 'Endocrinology - Endotext chapters', 'language': 'en'}
+key position Counter({1: 997, 0: 990, 3: 980, 2: 976, 4: 964})
+ERRORS none | topics 1066 items 6001 imgs 227 max img ('WEBP', (1809, 2106), 2090696, 'data:image/webp;base64')
+endo-087-01 The beta isoform of the human glucocorticoid receptor does not bind cortisol. According to the chapter, why not, and what does it do instead?
+endo-093-01 A 41-year-old woman from a rural area has fatigue, hyponatremia and loss of axillary hair. Her last delivery, 12 years ago at home, was complicated by heavy bleeding; she could not breastfeed and her periods never returned. Which imaging finding is the hallmark of the suspected disorder, according to the chapter?
+endo-183-15 Participants in remission 1 year after randomization spent on average 5.2 more years without diabetes over 22 years than those not in remission. Why can this figure not be set beside the 3.5-year delay found for the lifestyle group?
+endo-193-24 A 10-year-old using automated insulin delivery has a sensor alarm at rest in class; a fingerstick shows 62 mg/dL. She is alert, has not exercised and did not bolus recently. How much fast-acting carbohydrate does the chapter suggest may be sufficient?
