@@ -1127,10 +1127,16 @@ async function init() {
 }
 
 /* ---------- database files ---------- */
+/* This copy of the program holds one bank and takes nothing that belongs to another: no bank file, picture file, changes file or
+   progress file of another bank, and (see the sync part) no cloud account that already holds another bank. */
+const ONLY_BANK = 'endo-articles', ONLY_BANK_NAME = 'endocrinology';
+const otherBank = id => 'This copy of Recall holds the ' + ONLY_BANK_NAME + ' bank only. ' +
+  (id ? 'This file belongs to another bank ("' + id + '")' : 'This file does not say which bank it belongs to') + ', so nothing was loaded.';
 async function loadPack(doc, remote) {
   const allTopics = new Set(M.tbase.keys()); M.edits.forEach(e => { if (e.kind === 'topic' && e.created) allTopics.add(e.id); });
   const v = C.validatePack(doc, { concepts: new Set(M.concepts.keys()), topics: allTopics });
   if (v.fatal) return { ok: false, kind: 'bank', fatal: v.fatal };
+  if (C.str(doc.bank_id) !== ONLY_BANK) return { ok: false, kind: 'bank', fatal: otherBank(C.str(doc.bank_id)) };
   if (v.rejected.length) return { ok: false, kind: 'bank', rejected: v.rejected, total: (doc.items || []).length };
   const ops = [], staged = [];
   const res = { ok: true, kind: 'bank', title: v.meta.title, bank_rev: v.meta.bank_rev,
@@ -1238,9 +1244,13 @@ async function imageURL(name) {
 async function loadDoc(doc) {
   const f = doc && doc.format;
   if (f === 'qbank') return loadPack(doc);
-  if (f === 'qbank-edits') return importEdits(doc);
-  if (f === 'qbank-backup') return restore(doc);
+  if (f === 'qbank-edits' || f === 'qbank-backup') {      /* both name the bank they were made with */
+    const id = C.str(doc.bank && doc.bank.bank_id);
+    if (id !== ONLY_BANK) return { ok: false, kind: f === 'qbank-edits' ? 'edits' : 'backup', fatal: otherBank(id) };
+    return f === 'qbank-edits' ? importEdits(doc) : restore(doc);
+  }
   if (f === 'qbank-images') {
+    if (C.str(doc.bank_id) !== ONLY_BANK) return { ok: false, kind: 'images', fatal: otherBank(C.str(doc.bank_id)) };
     if (!doc.images || typeof doc.images !== 'object') return { ok: false, kind: 'images', fatal: 'The picture file has no "images" section.' };
     const list = [];
     try { Object.keys(doc.images).forEach(name => list.push({ name, blob: dataUrlToBlob(doc.images[name]) })); }
@@ -1561,7 +1571,7 @@ async function applyRemote(rows) {
   return out;
 }
 
-const api = { setQueue, bankSig, baseBank, allKeys, localRows, noteImageTimes, applyRemote, M, init, ctx, live, plain, loadPack, loadDoc, addImages, missingSheetPictures, imageURL, answer, gradeCard, saveUi, userImageNames, setFlag, resetProgress, rebuild, setCfg,
+const api = { ONLY_BANK, ONLY_BANK_NAME, setQueue, bankSig, baseBank, allKeys, localRows, noteImageTimes, applyRemote, M, init, ctx, live, plain, loadPack, loadDoc, addImages, missingSheetPictures, imageURL, answer, gradeCard, saveUi, userImageNames, setFlag, resetProgress, rebuild, setCfg,
   resetAllProgress, saveItem, saveTopic, setDeleted, revert, acceptStale, exportEdits, importEdits, exportBank, backup, restore };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 root.Model = api;
@@ -1846,6 +1856,17 @@ async function run(opts) {
     const full = !conf.cursor || !!opts.full; res.full = full;
     const stats = await rpc('recall_stats');
 
+    /* 0. an account that already holds another bank belongs to another copy of the program: before anything is fetched from it
+          or sent to it, this device is signed out of it. What is on this device stays as it is. */
+    const held = await getRows('select=data&kind=eq.bk&id=eq.bank');
+    const heldId = held && held[0] && held[0].data ? String(held[0].data.bank_id || 'bank') : '';
+    if (heldId && heldId !== Mo.ONLY_BANK) {
+      conf.session = null; conf.cursor = 0; conf.remoteBank = ''; conf.remoteBankPath = ''; conf.fileWait = 0; conf.fileWhy = ''; await save();
+      await S.write([{ s: 'outbox', clear: true }]); Mo.setQueue(false);
+      throw fail('session', 'This account already holds another question bank ("' + heldId + '"). This copy of Recall syncs the ' + Mo.ONLY_BANK_NAME +
+        ' bank only: nothing was fetched or sent, and this device was signed out of that account. Sign in with the account that belongs to this bank.');
+    }
+
     /* 1. fetch what is new (everything, the first time) */
     const remote = full ? new Map() : null;
     let cursor = full ? 0 : conf.cursor, safe = full ? 0 : conf.cursor, bankRow = null;
@@ -2082,7 +2103,7 @@ function fillImages(rootEl) {
       if (u) img.src = u;
       else {
         const d = document.createElement('div'), n = img.dataset.img; d.className = 'noimg';
-        d.textContent = 'Picture not on this device yet: ' + n + (n.indexOf('u-') === 0 ? ' (it arrives with the next sync)' : ' - load the picture file ' + (n.indexOf('tab-') === 0 ? 'qbank-images-tables (all its parts)' : n.indexOf('fig-') === 0 ? 'qbank-images-sheets.json' : 'qbank-images.json') + ' in Data.');
+        d.textContent = 'Picture not on this device yet: ' + n + (n.indexOf('u-') === 0 ? ' (it arrives with the next sync)' : ' - load the picture files qbank-endo-images-1, -2 and -3 in Data.');
         img.replaceWith(d);
       }
     }).catch(() => {});
@@ -2191,7 +2212,7 @@ function scopeTree(counts) {
 }
 function viewHome() {
   if (!M.items.size) {
-    return '<div class="empty"><h3>No question bank on this device yet</h3><p>Open <b>Data</b>, then either load your question bank file (qbank.json) with its two picture files, or sign in to cloud sync to receive the bank and your progress from another device.</p>' +
+    return '<div class="empty"><h3>No question bank on this device yet</h3><p>Open <b>Data</b>, then either load your question bank file (qbank-endo.json) with its three picture files, or sign in to cloud sync to receive the bank and your progress from another device.</p>' +
       '<button class="btn primary" data-act="go" data-tab="data">Open Data</button></div>';
   }
   const p = pickState(), now = Date.now(), ctx = Mo.ctx(), s = C.summarize(ctx, now), cardsNow = s.cards.due + s.cards.fresh;
@@ -2906,10 +2927,10 @@ function viewData() {
     '<div class="card pad"><h3>2. Question bank</h3>' + (b ? '<dl class="kv"><dt>Title</dt><dd>' + esc(b.title || b.bank_id) + '</dd><dt>Version</dt><dd>' + b.bank_rev + '</dd>' +
         '<dt>Questions</dt><dd>' + nq + ' (' + nk + ' K-prim)' + (hold ? ' - ' + hold + ' waiting for their picture' : '') + '</dd><dt>Pictures</dt><dd>' + M.images.size + ' on this device' + (missPics ? ' - <b>' + missPics + ' of the topic sheets missing</b>: load qbank-images-sheets.json and the qbank-images-tables files' : '') + (hold ? ' - load qbank-images.json for the picture questions' : '') + '</dd><dt>Topic sheets</dt><dd>' + Array.from(M.topics.values()).filter(t => !t._deleted).length + '</dd>' +
         '<dt>My cards</dt><dd>' + nc + '</dd><dt>My changes</dt><dd>' + plural(edited, 'question') + ' edited, ' + own + ' of my own</dd></dl>'
-      : '<p class="muted">No bank on this device yet. Load qbank.json together with the picture files (qbank-images.json for the questions, qbank-images-sheets.json and qbank-images-tables-1, -2 ... for the topic sheets): all of them can be selected at once. Or sign in to cloud sync above.</p>') +
+      : '<p class="muted">No bank on this device yet. Load qbank-endo.json together with its three picture files (qbank-endo-images-1.json, -2 and -3): all four can be selected at once. Or sign in to cloud sync above.</p>') +
       '<div class="divider"></div><div class="row">' + loader('Load a bank or picture file', !b) +
       '<button class="btn" data-act="exp-edits"' + (M.edits.size ? '' : ' disabled') + '>Export my changes</button><button class="btn" data-act="exp-bank"' + (M.items.size ? '' : ' disabled') + '>Export the whole bank</button></div>' +
-      '<p class="tiny muted" style="margin:10px 0 0">A bank file adds or updates questions and topic sheets; it is checked completely before anything is stored, and if one record is wrong nothing is changed. A newer bank is loaded the same way, over the one you study: your answers, flags, cards and edits stay, and with cloud sync on the other devices receive it by themselves. Picture files (qbank-images.json for the questions, qbank-images-sheets.json and the numbered qbank-images-tables files for the topic sheets, or loose pictures matched by file name) can be loaded at any time, before or after the bank, on every device. "Export my changes" is the small file to send when your edits should be built into the next version of the bank.</p></div>' +
+      '<p class="tiny muted" style="margin:10px 0 0">A bank file adds or updates questions and topic sheets; it is checked completely before anything is stored, and if one record is wrong nothing is changed. A newer bank is loaded the same way, over the one you study: your answers, flags, cards and edits stay, and with cloud sync on the other devices receive it by themselves. Picture files (the numbered qbank-endo-images files, or loose pictures matched by file name) can be loaded at any time, before or after the bank, on every device. "Export my changes" is the small file to send when your edits should be built into the next version of the bank.</p></div>' +
     '<div class="card pad"><h3>3. My progress</h3><dl class="kv"><dt>Answers recorded</dt><dd>' + M.events.length + '</dd></dl>' +
       '<div class="divider"></div><div class="row"><button class="btn primary" data-act="backup">Save my progress file</button>' + loader('Load a progress file', false) + '<button class="btn" data-act="rebuild">Recompute the schedule</button><button class="btn danger" data-act="reset-all">Erase all progress</button></div>' +
       '<p class="tiny muted" style="margin:10px 0 0">The progress file holds your answers, your mistake log, flags, edits, cards, settings and the pictures you pasted (not the bank). Loading it on any device adds what is missing there. With cloud sync on you do not need it day to day; keep one from time to time as a spare copy.</p></div>' +

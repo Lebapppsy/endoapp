@@ -15,6 +15,7 @@ This material is for private study and is not meant to be published. The source 
 | `report/report-tables.md` | Counts per article, all sub-topics, dropped questions, duplicate PDFs |
 | `report/changes-revision-2.md` | The 153 questions changed in revision 2 |
 | `report/check-output.txt` | Output of the rule checks run when the bank was built |
+| `supabase-setup.sql` | The script that prepares a Supabase project for cloud sync; run once in the project's SQL editor |
 | `tools/check_bank.py` | A script that checks the bank files against the import rules |
 
 ## Using the bank
@@ -27,21 +28,36 @@ The four files belong together: the picture files carry the same `bank_id`, and 
 
 ## The app
 
-`docs/` is the Recall app as it was built for another bank, with three changes so that the two can live side by side on the same site address (for example `<name>.github.io/studymeb` and `<name>.github.io/endoapp`):
+`docs/` is the Recall app as it was built for another bank, changed so that the two never touch each other, even on the same site address (for example `<name>.github.io/studymeb` and `<name>.github.io/endoapp`):
 
-- The database on the device is named `recall-qbank-endo` instead of `recall-qbank`. A browser keeps storage per site address, not per folder, so with one name both copies would share one bank and one set of answers.
-- The offline cache is named `recall-endo-shell-...`, because each copy clears every `recall-shell-...` cache but its own.
-- The page and the installed app are titled "Recall - Endocrinology".
+- **Storage on the device.** The database is named `recall-qbank-endo` instead of `recall-qbank`. A browser keeps storage per site address, not per folder, so with one name both copies would share one bank and one set of answers. The app uses no other browser storage.
+- **Offline cache.** It is named `recall-endo-shell-...`, because each copy clears every `recall-shell-...` cache but its own.
+- **Files.** This copy loads a bank file, picture file, changes file or progress file only when the file says it belongs to the bank `endo-articles`. Anything else is refused and nothing is changed.
+- **Cloud account.** Before a sync fetches or sends anything, it asks the account which bank it holds. An account that already holds another bank is refused, and the device is signed out of it.
+- **Name.** The page and the installed app are titled "Recall - Endocrinology".
+
+No project address, key or password is in the program: they are typed in under **Data** and kept on the device.
+
+What a shared site address still means: the browser counts both apps as one site. On a device where both are used in the same browser, "clear site data" for that address empties both (the cloud copies are not affected), and the two share one storage allowance. Only a separate address (an own domain for this site, or another account's `github.io` address) removes that. On separate devices the two never meet.
 
 ## Hosting
 
-The app is kept in `docs/` so that a site can be published from that folder alone. Do not publish the repository root: `bank/` would then be served to anyone. A GitHub Pages site is public on the internet even when its repository is private, and Pages on a private repository needs a paid GitHub plan. Published from `docs/`, only the program is public; the bank stays in the repository and reaches devices by file or through cloud sync.
+The app is kept in `docs/` so that a site can be published from that folder alone: in the repository's settings, **Pages**, source "Deploy from a branch", branch `main`, folder `/docs`. Do not publish the repository root: `bank/` would then be served to anyone. A GitHub Pages site is public on the internet even when its repository is private, and Pages on a private repository needs a paid GitHub plan. Published from `docs/`, only the program is public; the bank stays in the repository and reaches devices by file or through cloud sync.
 
 ## Cloud sync
 
-Sync is set up in the app under **Data**, with the address and publishable key of your own Supabase project and an email and password. Nothing is stored in this repository. The project needs the setup script `supabase-setup.sql` run once; that file belongs to the app but is not in this repository.
+Sync runs through a Supabase project of the person who studies this bank. It must not be the project or the account used for another bank: the app keeps one bank and one set of answers per account.
 
-The app keeps one bank and one set of answers per account. Signing in here with the account used for another bank merges the two banks and their progress on every device. To keep them apart, sign in with a different email in the same project, or use a second project.
+1. In Supabase, create a project. The free plan is enough: the bank and its pictures take about 38 MB of files.
+2. Open the project's SQL editor, paste the whole of `supabase-setup.sql` and run it. It creates one table (`recall_rows`), one function (`recall_stats`) and one private file folder (`recall`), each readable and writable only by the signed-in user for their own data. It can be run again without harm.
+3. Copy the project's address (`https://....supabase.co`) and its publishable key from the project's API settings.
+4. In the app, under **Data**, enter the address, the key, an email and a password, and press **Create account**. If the project asks for it, confirm the email through the message it sends, then press **Sign in**.
+5. Press **Check connection**: every line should say OK.
+6. On every other device: open the app, enter the same four things and press **Sign in**. The bank, the pictures and the progress arrive by themselves.
+
+Once the account exists, new sign-ups can be switched off in the project's authentication settings, so that nobody else can create an account in it.
+
+`supabase-setup.sql` was written from what the app asks of the cloud. It was tested with a local Postgres database standing in for Supabase: two devices synced the whole bank, 227 pictures and answers through its table, function and access rules, and a second account could neither read nor write the first one's rows and files. It has not been run in a real Supabase project; **Check connection** in the app shows at once whether each part is in place.
 
 ## Contents
 
@@ -73,4 +89,4 @@ The script needs only Python 3. It checks the format fields, that every id is pr
 
 ## Limits
 
-The bank was loaded into the app in `docs/` in a browser, with a single-answer question, a kprim question and sheets with figures opened; cloud sync was not tried. The chapters are reviews, so statements about trials and guidelines are as the chapters quote them. 59 of the 386 chapters date from 2019 or earlier; the year is in each question's source. See `report/report.md` for the full list.
+The bank was loaded into the app in `docs/` in a browser, with a single-answer question, a kprim question and sheets with figures opened; cloud sync was tried against a local stand-in for Supabase, not a real project. The chapters are reviews, so statements about trials and guidelines are as the chapters quote them. 59 of the 386 chapters date from 2019 or earlier; the year is in each question's source. See `report/report.md` for the full list.
