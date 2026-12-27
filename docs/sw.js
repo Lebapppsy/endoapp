@@ -1,11 +1,12 @@
 /* Recall - offline helper (service worker).
    It keeps the PROGRAM available when there is no connection. It never touches the question bank or your
    progress (those are in the device's own storage), and it never handles requests to other sites (cloud sync). */
-const CACHE = 'recall-shell-2026-12-26.349110';
+/* the name is this copy's own: saved pages belong to the whole site address, and another copy of the program there clears every 'recall-shell-' cache but its own */
+const CACHE = 'recall-endo-shell-2026-12-26.349110';
 const SHELL = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.indexOf('recall-shell-') === 0 && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.indexOf('recall-endo-shell-') === 0 && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 /* the program page: the newest version when there is a connection, the saved one otherwise */
 async function page(url) {

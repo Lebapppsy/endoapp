@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Recall - question bank</title>
+<title>Recall - Endocrinology</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Recall">
+<meta name="apple-mobile-web-app-title" content="Recall Endo">
 <meta name="theme-color" content="#F4F6F8">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Crect width='180' height='180' rx='40' fill='%231f2d3d'/%3E%3Ctext x='90' y='122' font-family='Georgia,serif' font-size='104' font-weight='600' fill='%23F4F6F8' text-anchor='middle'%3ER%3C/text%3E%3C/svg%3E">
 <script>
@@ -940,7 +940,9 @@ root.Core = api;
    ============================================================ */
 (function (root) {
 'use strict';
-const NAME = 'recall-qbank', VERSION = 2;
+/* this copy holds the endocrinology bank. Storage belongs to the whole site address, not to one folder of it, so a second copy of the program
+   on the same address (another bank) would otherwise share one database with this one: the name below keeps the two apart. */
+const NAME = 'recall-qbank-endo', VERSION = 2;
 const STORES = ['items', 'concepts', 'topics', 'edits', 'events', 'state', 'marks', 'images', 'kv', 'outbox'];
 let db = null, mem = null;
 const status = { persistent: false, error: null };
