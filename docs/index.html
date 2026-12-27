@@ -22,6 +22,8 @@ window.RECALL_BUILD = "2026-12-26.349110";
   }catch(e){ /* optional */ }
 })();
 </script>
+<!-- the cloud account of this copy, when the site names one: with it, a device needs only the access code (see "one access code" below) -->
+<script src="cloud.js"></script>
 <style>
 :root{
   --paper:#F4F6F8; --card:#FFFFFF; --ink:#141A24; --ink-soft:#4A5563; --ink-faint:#8A94A3;
@@ -72,7 +74,7 @@ kbd{font-family:var(--mono);font-size:10px;border:1px solid currentColor;border-
 .stat .n{font-family:var(--serif);font-size:25px;font-weight:600;line-height:1.05}
 .stat .l{font-size:11px;color:var(--ink-faint);letter-spacing:.04em;text-transform:uppercase;margin-top:6px}
 .stat.a .n{color:var(--amber)} .stat.t .n{color:var(--teal)}
-.empty{text-align:center;padding:50px 20px;color:var(--ink-soft)} .empty h3{font-size:20px;margin-bottom:8px;color:var(--ink)}
+.empty{text-align:center;padding:50px 20px;color:var(--ink-soft)} .unlock{max-width:380px;margin:18px auto 0;text-align:left} .codebox{font-family:var(--mono);font-size:18px;letter-spacing:.04em;text-align:center;user-select:all;-webkit-user-select:all} .empty h3{font-size:20px;margin-bottom:8px;color:var(--ink)}
 .chip{font-size:11px;padding:3px 9px;border-radius:20px;background:#eef1f4;color:var(--ink-soft);font-weight:500;white-space:nowrap}
 .chip.t{background:var(--teal-soft);color:var(--teal)} .chip.a{background:var(--amber-soft);color:var(--amber)} .chip.r{background:var(--rose-soft);color:var(--rose)} .chip.i{background:var(--indigo-soft);color:var(--indigo)}
 
@@ -1826,7 +1828,9 @@ async function fetchPictures(list, res) {
     let r;
     const w = want.get(name), path = w.path || ('img/' + name);
     try { r = await getFile(path); } catch (e) { if (e.kind === 'server' || e.kind === 'setup') { res.picturesMissing++; return; } throw e; }   /* listed but not stored yet: try again next time */
-    batch.push({ name, blob: await r.blob() }); times[name] = w.t; paths[name] = path; res.picturesDown++;
+    /* the picture is read first and only then put on the list: while it is being read, another fetch may hand the list over for saving and start a new one */
+    const blob = await r.blob();
+    batch.push({ name, blob }); times[name] = w.t; paths[name] = path; res.picturesDown++;
     set('syncing', 'Syncing...', 'Fetching pictures ' + (++done) + ' / ' + names.length);
     if (batch.length >= 25) await flush();
   });
@@ -2050,6 +2054,63 @@ const U = { tab: 'study', mode: 'q', pick: null, sess: null, ed: null, back: nul
   rev: { view: 'mistakes', list: 'wrong', cat: '', period: 'all', page: 0, mpage: 0, openOnly: false, open: {} },
   lib: { cat: '', sub: '', q: '', status: 'all', page: 0 } };
 const ACT = {}, CHG = {};
+
+/* ---------- one access code ----------
+   When the file cloud.js next to the page names the cloud account of this copy (project address, publishable key, account
+   email), a device needs one thing only: the account's password, called the access code here. It is typed, sent to the
+   project to sign in, and not kept on the device. The three values in cloud.js are not secrets: they let nobody in without
+   the code, and the project's access rules give a signed-in user their own rows and files only. Without cloud.js (or with
+   the page opened as a lone file) the full sign-in form is shown instead. */
+const CLOUD = (() => {
+  const c = window.RECALL_CLOUD; if (!c || typeof c !== 'object') return null;
+  const url = String(c.url || '').trim(), key = String(c.key || '').trim(), email = String(c.email || '').trim();
+  if (!url || !key || !email) return null;
+  /* only a publishable key (or the older "anon" key) may sit in a public page: a secret key opens the whole project */
+  let secret = /^sb_secret_/i.test(key);
+  try { const p = key.split('.'); if (p.length === 3 && /"role"\s*:\s*"service_role"/.test(atob(p[1].replace(/-/g, '+').replace(/_/g, '/')))) secret = true; } catch (e) { /* not a token */ }
+  return { url, key, email, secret };
+})();
+/* a code is 20 characters out of 31 (no I, L, O, 0 or 1, which are easily confused): about 99 bits, far beyond guessing */
+const CODE_ABC = '23456789ABCDEFGHJKMNPQRSTUVWXYZ', CODE_LEN = 20, CODE_MIN = 16;
+const cleanCode = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const groupCode = s => s.replace(/(.{5})(?=.)/g, '$1-');
+function newCode() {
+  let out = ''; const buf = new Uint8Array(64);
+  while (out.length < CODE_LEN) { crypto.getRandomValues(buf); for (let i = 0; i < buf.length && out.length < CODE_LEN; i++) if (buf[i] < 248) out += CODE_ABC[buf[i] % 31]; }
+  return out;
+}
+const unlockWord = st => st.status === 'syncing' ? 'Getting everything ready' + (st.progress ? ': ' + st.progress.charAt(0).toLowerCase() + st.progress.slice(1) : '...') : '';
+function unlockHtml() {
+  if (CLOUD.secret) return '<div class="errbox">The file cloud.js holds a secret key. A secret key must never be in a web page: put the project\'s publishable key there instead, and replace the secret key in the project, because it has been public.</div>';
+  const st = Sy.state, busy = !!U.unlocking;
+  return (st.status === 'signedout' && st.message !== 'Signed out' ? '<div class="errbox">' + esc(st.message) + '</div>' : '') +
+    '<div class="field"><label for="acCode">Access code</label><input id="acCode" class="mono" type="text" placeholder="XXXXX-XXXXX-XXXXX-XXXXX" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"' + (busy ? ' disabled' : '') + '></div>' +
+    '<div class="row"><button class="btn primary" data-act="unlock"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Unlocking...' : 'Unlock') + '</button></div>' +
+    '<p class="tiny muted" id="unlockState" style="margin:10px 0 0">' + esc(busy ? (unlockWord(st) || 'Checking the code...') : 'The code has ' + CODE_LEN + ' letters and digits. Capitals, spaces and dashes do not matter.') + '</p>';
+}
+ACT.unlock = async () => {
+  if (!CLOUD || CLOUD.secret || U.unlocking) return;
+  const code = cleanCode(($('#acCode') || {}).value);
+  if (code.length < CODE_MIN) { toast('The access code has ' + CODE_LEN + ' letters and digits.'); return; }
+  U.unlocking = true; render();
+  let res = null, err = '';
+  try { res = await Sy.signIn(CLOUD.url, CLOUD.key, CLOUD.email, code); }
+  catch (e) { err = e.kind === 'auth' && /wrong email or password/i.test(e.message) ? 'That code is not right. Check it and try again.' : (e.message || String(e)); }
+  U.unlocking = false;
+  if (!err && res && !res.ok && res.kind !== 'offline') err = res.error || 'The first sync did not finish.';
+  if (err) { render(); openModal('<div class="mhead"><h3>Unlocking did not work</h3><button class="btn ghost sm" data-act="close">Close</button></div><div class="mbody"><div class="errbox">' + esc(err) + '</div></div><div class="mfoot"><button class="btn primary" data-act="close">OK</button></div>'); return; }
+  if (M.items.size) U.tab = 'study';
+  render(); syncReport(res);
+};
+ACT['new-code'] = () => {
+  const code = newCode();
+  openModal('<div class="mhead"><h3>A new access code</h3><button class="btn ghost sm" data-act="close">Close</button></div><div class="mbody">' +
+    '<div class="okbox codebox">' + groupCode(code) + '</div>' +
+    '<p>Set it as the password of the account in the Supabase project (Authentication, Users), written without the dashes:</p><div class="okbox codebox">' + code + '</div>' +
+    '<p class="tiny muted">This code was made on this device just now. It is not stored and not sent anywhere, and it cannot be shown again: note it before you close this window. Whoever has the code can open the bank and the progress, so pass it on privately.</p>' +
+    '</div><div class="mfoot"><button class="btn primary" data-act="close">I have noted it</button></div>', true);
+};
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.id === 'acCode') { e.preventDefault(); ACT.unlock(); } });
 const ORIGIN = { exam: 'Recalled exam question', rewritten: 'Rewritten question', options_added: 'Options completed', open_to_mcq: 'Open question turned into multiple choice',
   answer_changed: 'Answer changed at the recheck', own: 'My own' };
 const TABS = [
@@ -2211,6 +2272,13 @@ function scopeTree(counts) {
   }).join('');
 }
 function viewHome() {
+  if (!M.items.size && CLOUD && !Sy.info().signedIn)
+    return '<div class="empty"><h3>Enter your access code</h3><p>Once the code is in, this device gets the question bank, the pictures and your progress by itself.</p><div class="unlock">' + unlockHtml() + '</div></div>';
+  if (!M.items.size && CLOUD) {
+    const w = unlockWord(Sy.state);
+    return '<div class="empty"><h3>' + (w ? 'Getting your question bank' : 'No question bank in the cloud yet') + '</h3><p id="unlockState">' + esc(w || 'Open Data and load the bank file with its three picture files once. Every other device then gets them with the code.') + '</p>' +
+      (w ? '' : '<button class="btn primary" data-act="go" data-tab="data">Open Data</button>') + '</div>';
+  }
   if (!M.items.size) {
     return '<div class="empty"><h3>No question bank on this device yet</h3><p>Open <b>Data</b>, then either load your question bank file (qbank-endo.json) with its three picture files, or sign in to cloud sync to receive the bank and your progress from another device.</p>' +
       '<button class="btn primary" data-act="go" data-tab="data">Open Data</button></div>';
@@ -2902,13 +2970,16 @@ function cloudHtml() {
       '<div class="row"><button class="btn primary" data-act="sy-now"' + (st.status === 'syncing' ? ' disabled' : '') + '>Sync now</button><button class="btn" data-act="sy-check">Check connection</button><button class="btn" data-act="sy-out">Sign out</button></div>' +
       '<p class="tiny muted" style="margin:10px 0 0">Syncing happens by itself when the app opens, after you study and when the connection comes back. Everything is also kept on this device, so the app works with no connection.</p>';
   }
+  const maker = '<p class="tiny muted" style="margin:10px 0 0">For whoever sets this site up: <a href="#" data-act="new-code">make a new access code</a>.</p>';
+  if (CLOUD) return '<p class="muted" style="margin-top:0">Enter the access code and this device gets the question bank, the pictures, cards, edits and progress, and keeps them in step with your other devices.</p>' +
+    '<div class="unlock" style="margin:0">' + unlockHtml() + '</div>' + maker;
   const f = (idn, label, val, type, ph, ac) => '<div class="field"><label for="' + idn + '">' + label + '</label><input id="' + idn + '" type="' + type + '" value="' + esc(val) + '" placeholder="' + ph + '" autocomplete="' + ac + '" autocapitalize="off" spellcheck="false"></div>';
   return '<p class="muted" style="margin-top:0">Sign in to your own Supabase project and every device you sign in on gets the same question bank, pictures, cards, edits and progress.</p>' +
     (st.status === 'signedout' && st.message !== 'Signed out' ? '<div class="errbox">' + esc(st.message) + '</div>' : '') +
     '<div class="frow">' + f('syUrl', 'Project address', i.url, 'url', 'https://xxxx.supabase.co', 'off') + f('syKey', 'Publishable key', i.key, 'text', 'sb_publishable_...', 'off') + '</div>' +
     '<div class="frow">' + f('syEmail', 'Email', i.email, 'email', 'you@example.com', 'username') + f('syPass', 'Password', '', 'password', '', 'current-password') + '</div>' +
     '<div class="row"><button class="btn primary" data-act="sy-in">Sign in</button><button class="btn" data-act="sy-up">Create account</button>' + (i.configured ? '<button class="btn" data-act="sy-check">Check connection</button>' : '') + '</div>' +
-    '<p class="tiny muted" style="margin:10px 0 0">Once per project, run the file supabase-setup.sql in the project\'s SQL editor (see the setup guide). Your password goes only to your project, to sign in; it is not stored on this device.</p>';
+    '<p class="tiny muted" style="margin:10px 0 0">Once per project, run the file supabase-setup.sql in the project\'s SQL editor (see the setup guide). Your password goes only to your project, to sign in; it is not stored on this device.</p>' + maker;
 }
 function liveCloud() { const el = $('#cloudBody'); if (el && Sy.info().signedIn && !$('#modalBg')) el.innerHTML = cloudHtml(); }
 function viewData() {
@@ -3079,6 +3150,7 @@ function banner(cls, text) { const b = document.createElement('div'); b.classNam
   let seen = null;
   Sy.onChange(st => {
     renderTabs(); if (U.tab === 'data') liveCloud();
+    const us = $('#unlockState'), uw = unlockWord(st); if (us && uw) us.textContent = uw;
     if (st.status === 'idle' && st.result && st.result !== seen) { seen = st.result; if (st.result.changed) safeRender(); }
   });
   render();
